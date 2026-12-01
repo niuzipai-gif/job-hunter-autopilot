@@ -7,6 +7,24 @@ const PROFILE_ID = "Profile 2";
 const ZT_URL = "";  // 改成客户自己的，不要就删掉 ZT 后缀
 const ZT = "想更了解我可以看我的 ZT.AI：" + ZT_URL;
 
+const meta = JSON.parse(await fs.readFile(OUT + "/meta.json", "utf8"));
+const TARGET = meta.targetCount;
+console.log("TARGET_COUNT " + TARGET);
+
+// candidates: [{jid, company, keys:[], phrase:"岗位关键词", brief:"", msg:"定制首句" + ZT}]
+const candidates = JSON.parse(await fs.readFile(OUT + "/candidates-to-apply.json", "utf8"));
+// Validate all external inputs before opening or contacting any job.
+if (!Number.isInteger(TARGET) || TARGET < 1) throw new Error("INVALID_TARGET_COUNT");
+if (!Array.isArray(candidates)) throw new Error("INVALID_CANDIDATES");
+for (const [index, c] of candidates.entries()) {
+  const nonempty = value => typeof value === "string" && value.trim().length > 0;
+  if (!c || !nonempty(c.jid) || !/^[A-Za-z0-9_-]+$/.test(c.jid) ||
+      !nonempty(c.company) || !Array.isArray(c.keys) || c.keys.length === 0 ||
+      c.keys.some(k => !nonempty(k)) || !nonempty(c.phrase) || !nonempty(c.msg)) {
+    throw new Error(`INVALID_CANDIDATE index=${index}`);
+  }
+}
+
 const all = await listTaskSpaces();
 const entry = all.find((s) => s.profileId === PROFILE_ID &&
   (s.recentTabTitles || []).some((t) => t.includes("BOSS"))) || all.find((s) => s.profileId === PROFILE_ID);
@@ -16,12 +34,6 @@ let page = null;
 try { const m = await task.pages(); if (m && m.length) page = m[0]; } catch (e) {}
 if (!page) { const tabs = await task.tabs(); const a = tabs.find((t) => t.active) || tabs[0]; page = a ? await task.adopt(a.page) : await task.newPage(); }
 
-const meta = JSON.parse(await fs.readFile(OUT + "/meta.json", "utf8"));
-const TARGET = meta.targetCount;
-console.log("TARGET_COUNT " + TARGET);
-
-// candidates: [{jid, company, keys:[], phrase:"岗位关键词", brief:"", msg:"定制首句" + ZT}]
-const candidates = JSON.parse(await fs.readFile(OUT + "/candidates-to-apply.json", "utf8"));
 const report = [];
 let sent = 0;
 
@@ -95,7 +107,11 @@ for (const j of candidates) {
   console.log("VERIFY_OK");
 
   const countOccurrences = (text, needle) => needle ? text.split(needle).length - 1 : 0;
-  const beforeText = await page.evaluate(() => document.querySelector(".chat-conversation")?.innerText || "");
+  const beforeText = await page.evaluate(() => {
+    const clone = document.querySelector(".chat-conversation")?.cloneNode(true);
+    clone?.querySelectorAll("#chat-input, [contenteditable=true]").forEach(n => n.remove());
+    return clone?.textContent || "";
+  });
   const beforeCount = countOccurrences(beforeText, j.msg);
   await page.mouse.click(verify.rect.x, verify.rect.y);
   await page.waitForTimeout(620 + Math.floor(Math.random() * 480));
@@ -103,16 +119,23 @@ for (const j of candidates) {
   await page.keyboard.type(j.msg, { delay: 40 + Math.floor(Math.random() * 30) });
   await page.waitForTimeout(700 + Math.floor(Math.random() * 600));
   const typed = await page.evaluate(() => { const i = document.querySelector("#chat-input"); return i ? (i.innerText || "") : ""; });
-  if (typed.trim() !== j.msg.trim()) { report.push({ company: j.company, status: "abort_typed_empty" }); continue; }
+  if (typed.trim() !== j.msg.trim()) {
+    report.push({ company: j.company, status: "abort_typed_mismatch" });
+    console.log("ABORT_TYPED_MISMATCH: stop; inspect the unsent draft");
+    break;
+  }
   await page.keyboard.press("Enter");
   await page.waitForTimeout(2800 + Math.floor(Math.random() * 1400));
 
   const echo = await page.evaluate((m) => {
     const rec = document.querySelector(".chat-conversation");
-    const body = rec ? rec.innerText : "";
-    return { text: body, hasZT: false };
+    const clone = rec?.cloneNode(true);
+    clone?.querySelectorAll("#chat-input, [contenteditable=true]").forEach(n => n.remove());
+    const body = clone ? (clone.textContent || "") : "";
+    const input = document.querySelector("#chat-input");
+    return { text: body, inputText: input ? (input.innerText || "") : null, hasZT: false };
   }, j.msg);
-  echo.ok = countOccurrences(echo.text, j.msg) > beforeCount;
+  echo.ok = echo.inputText !== null && echo.inputText.trim() === "" && countOccurrences(echo.text, j.msg) > beforeCount;
   console.log("SENT_ECHO " + echo.ok + " ZT " + echo.hasZT);
   if (echo.ok) sent++;
   report.push({ company: j.company, status: echo.ok ? "sent" : "sent_unverified", salary: st.salary, area: st.area, jid: j.jid, zt: echo.hasZT });
