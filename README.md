@@ -50,6 +50,7 @@ node scripts/run-route.cjs --profile "Profile 3" --space "你的测试空间名"
 
 - [完整作业手册](references/full-playbook.md)
 - [校验与失败处理](references/verification.md)
+- [次日排班与定时任务回读](references/scheduling.md)
 - [工作文件模板](assets/)
 - [原始说明：README-先看我.txt](README-先看我.txt)（保留原件；若与本页冲突，以本页和 SKILL.md 为准）
 

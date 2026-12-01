@@ -57,8 +57,11 @@ description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，
 
 模板见 `assets/`。
 
-### Step 2 — 排班
-按用户给的数量指标倒推轮数：`轮数 = 目标家数 / 每轮目标(8-10)`。每轮 prompt 必须写死：轮次时间、START/END、读作业说明、动态解析空间、数量目标、反风控四件套、附件代发、话术校验、收尾。
+### Step 2 — 安排次日任务
+
+以用户确认的日期、时区、全天目标、账号和空间为准，先读取现有任务防止重复。按 WorkBuddy 的参考方式，为每一投递轮建立独立一次性定时任务，每轮写清日期时间、账号空间、目标、作业说明、START/END、跟进、筛选、去重、记录和异常处理；再建立一条不投递的独立收尾任务。全天最低目标和计划容量须分别计算，实际达成以回执和账本为准。
+
+必须用当前宿主的定时工具真正创建，并逐条回读 ID、触发时间、启用状态、执行设备和提示词；口头时间表、`UNTIL` 截止时间或模型声称创建成功都不算实际任务。工具不可用、结果不可回读或旧任务可能重复时停止并报告。具体流程与可验证计划生成器见 `references/scheduling.md` 和 `scripts/schedule-plan.cjs`；计划文件本身不会创建任务。
 
 ### Step 3 — 执行单轮
 每个 ego-browser 脚本独立成文件，写到工作目录下 `round-NN.mjs`，**每轮新文件，不改旧文件重跑**。标准五步：
@@ -119,6 +122,8 @@ if (!page) { const tabs = await task.tabs(); const a = tabs.find((t) => t.active
 - `references/anti-detection.md` — 反风控完整规则与实测数据
 - `references/full-playbook.md` — 完整作业手册（筛选门槛、话术、事实边界、坑位清单）
 - `references/verification.md` — 校验流程与失败处理
+- `references/scheduling.md` — 次日逐轮创建、回读与收尾
+- `scripts/schedule-plan.cjs` — 生成可核对的排班计划（不创建定时任务）
 - `scripts/preflight.mjs` — 前置环境自检
 - `scripts/route-check.mjs` / `scripts/run-route.cjs` — 高德地点查找与启动器（不输出通勤时长）
 - `scripts/round-template/` — 单轮脚本骨架
