@@ -8,6 +8,8 @@
 
 ## 演示视频
 
+![实际操作演示片段](docs/demo-preview.gif)
+
 [▶ 观看原始演示视频](docs/demo-original.mp4) · [观看脱敏版](docs/demo-privacy.mp4)
 
 原始视频展示实际操作画面；脱敏版经过全画面马赛克处理并移除声音。
