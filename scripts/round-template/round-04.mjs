@@ -49,10 +49,18 @@ for (const j of candidates) {
   const st = await page.evaluate(() => {
     const g = (s) => { const e = document.querySelector(s); return e ? (e.innerText || "").trim() : ""; };
     const btn = document.querySelector("a.btn.btn-startchat, .btn-startchat");
-    return { salary: g(".job-banner .salary"), area: g(".job-banner .text-city, .location-address"), btn: btn ? btn.innerText.trim() : "NO_BTN" };
+    const jobText = [".job-banner", ".company-info", ".job-company"]
+      .map(g).filter(Boolean).join(" | ");
+    return { salary: g(".job-banner .salary"), area: g(".job-banner .text-city, .location-address"), btn: btn ? btn.innerText.trim() : "NO_BTN", jobText };
   });
   console.log("CHECK " + st.salary + " | " + st.area + " | BTN=" + st.btn);
-  if (st.btn !== "立即沟通") { report.push({ company: j.company, status: "skip_already_contacted" }); continue; }
+  if (st.btn !== "立即沟通") { report.push({ company: j.company, status: "skip_button_unavailable" }); continue; }
+  // Clicking the button can itself initiate contact: verify this job first.
+  if (!j.keys.some(k => st.jobText.includes(k)) || !st.jobText.includes(j.phrase)) {
+    console.log("ABORT_WRONG_JOB: company or job title was not verified");
+    report.push({ company: j.company, status: "abort_wrong_job" });
+    continue;
+  }
 
   // ★必须先 scrollIntoView + 等 ≥600ms，再取坐标点击
   const rect = await page.evaluate(() => {
