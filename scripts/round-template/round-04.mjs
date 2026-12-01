@@ -7,7 +7,15 @@ const PROFILE_ID = "Profile 2";
 const ZT_URL = "";  // 改成客户自己的，不要就删掉 ZT 后缀
 const ZT = "想更了解我可以看我的 ZT.AI：" + ZT_URL;
 
-const meta = JSON.parse(await fs.readFile(OUT + "/meta.json", "utf8"));
+// round-01 writes kw-order.json; older/custom workflows may supply meta.json.
+// Only fall back on a missing file: malformed or unreadable meta.json must fail.
+let meta;
+try {
+  meta = JSON.parse(await fs.readFile(OUT + "/meta.json", "utf8"));
+} catch (e) {
+  if (e.code !== "ENOENT") throw e;
+  meta = JSON.parse(await fs.readFile(OUT + "/kw-order.json", "utf8"));
+}
 const TARGET = meta.targetCount;
 console.log("TARGET_COUNT " + TARGET);
 

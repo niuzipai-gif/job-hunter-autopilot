@@ -68,7 +68,7 @@ description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，
 4. `round-04-apply.mjs` — 立即沟通 + VERIFY + 定制首句 + 间隔；
 5. `round-05-scan.mjs` — 全量扫会话，处理附件卡/未回提问/面试邀请。
 
-`scripts/round-template/` 仅包含 01 和 04 两个示例骨架，并非完整流水线；02/03/05 以及 `meta.json`、`candidates-to-apply.json` 需由执行者按任务编写并核验。未经实际验证不要声称可一键运行。
+`scripts/round-template/` 仅包含 01 和 04 两个示例骨架，并非完整流水线；02/03/05 以及 `candidates-to-apply.json` 需由执行者按任务编写并核验。第 04 阶段优先读取 `meta.json`，该文件不存在时读取第 01 阶段生成的 `kw-order.json`。未经实际验证不要声称可一键运行。
 
 ### Step 4 — 收尾
 - 追加 `END <轮次> <ISO>` 到锁文件，异常写 `END interrupted=<原因>`；
