@@ -1,0 +1,48 @@
+# BOSS 求职自动化 Skill
+
+基于 ego-browser 的求职流程 Skill，帮助整理求职条件、检查运行环境，并为分轮执行和跟进提供模板。
+
+![流程示意](docs/workflow.svg)
+
+> **当前状态：测试与修复中。** 预检已在本机实测；高德地点详情受登录影响，未完成验证。投递、消息和附件流程仅提供部分脚本骨架，尚不能视为一键运行的完整程序。
+
+## 演示视频
+
+[▶ 观看原始演示视频](docs/demo-original.mp4) · [观看脱敏版](docs/demo-privacy.mp4)
+
+原始视频展示实际操作画面；脱敏版经过全画面马赛克处理并移除声音。
+
+## 你需要准备
+
+- ego-browser / ego lite 和其 Skill；Windows 需 Node.js。
+- 在 ego 浏览器登录 BOSS，并保留对应页面；需要地图时自行登录高德。
+- 求职方向、筛选条件、简历事实及授权操作范围。
+
+## 使用
+
+将项目目录放进所用 Agent 的 skills 目录，让 Agent 读取 [SKILL.md](SKILL.md)。先在 Git Bash 中执行：
+
+```bash
+ego-browser nodejs < scripts/preflight.mjs
+```
+
+`OVERALL PASS` 代表 BOSS 会话页面和基本依赖已验证，不代表其他网页操作都可用。地图项只检查可访问性。
+
+查找地点：
+
+```bash
+node scripts/run-route.cjs --from "新生地铁站" --to "百度国际大厦"
+```
+
+这项功能正在测试；它不提供已验证的通勤时长。`geoobj` 是地图视野范围，并非地点坐标。当前 ego 运行时不会继承 shell 中的 `ROUTE_TO`，请使用上述启动器。
+
+## 内容导航
+
+- [完整作业手册](references/full-playbook.md)
+- [校验与失败处理](references/verification.md)
+- [工作文件模板](assets/)
+- [原始说明：README-先看我.txt](README-先看我.txt)（保留原件；若与本页冲突，以本页和 SKILL.md 为准）
+
+## 使用边界
+
+真实投递、消息和简历发送涉及外部操作，应按用户明确授权执行；核验会话、内容和发送结果，未确认时不要重复发送。面试时间、是否接受 offer 等决定由本人确认。网页结构可能变化，遇登录验证、限流或异常应停止并处理。

@@ -1,0 +1,121 @@
+---
+name: job-hunter-autopilot
+description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，含前置环境自检（ego lite / BOSS 登录 / 高德地图登录）、反风控排班、多轮投递、话术校验、附件简历代发、面试置顶池、消息跟进、通勤路线核验。当用户要求"自动找工作/自动投 BOSS/批量投递/设置求职轮次/回 HR 消息/查通勤路线"，或提到 BOSS 直聘求职代管时使用。适用于任何通用 agent（WorkBuddy / Claude Code / Hermes 等），只要能执行 shell 和读写文件。
+---
+
+# BOSS 求职自动化（开箱即用）
+
+## 用途
+
+把"找工作"这件事变成可重复执行的自动化流水线：前置检查 → 建作业说明 → 排班 → 多轮投递 → 消息跟进 → 附件代发 → 每日汇总。全部通过 ego-browser 操作真实网页，不依赖浏览器插件的截图点击。
+
+## 何时使用
+
+- 用户要求"自动投 BOSS / 批量投递 / 帮我找工作 / 设置求职轮次"
+- 用户要求"回 HR 消息 / 处理简历请求卡 / 查有没有面试邀请"
+- 用户要求"算某条通勤路线 / 面试地点能不能地铁到"
+- 用户提到"BOSS 求职代管 / 投递任务 / 今天投了多少家"
+
+## 第一优先级：前置环境自检（未通过不得投岗）
+
+**收到任何求职任务，先跑 `scripts/preflight.mjs`**。它依次检查：
+
+1. **ego-browser 可执行**：三处候选路径依次尝试（bash 转发 / Windows PATH / npm cmd）。
+2. **BOSS 已登录**：打开 `/web/geek/chat`，若跳 `/web/user/` 则判 `LOGIN_EXPIRED`。
+3. **高德地图可访问**：仅做页面可访问性检查，不证明已登录；路线任务必须实际核验目标地点与结果。
+4. **依赖 skill 就位**：`ego-browser` skill 必须存在；缺失时提示用户安装。
+
+预检失败时：缺 ego → 引导安装 ego lite 后停止；缺 BOSS 登录 → 要求用户本人扫码登录后重试，**不要绕过**；缺高德登录且任务需要路线 → 要求登录或明确告知跳过路线核验。
+
+预检通过只代表基本环境可用；遇验证码、限流、无法确认登录或路线结果时停止相应操作，并记录原因。
+
+## 三条最重要的纪律
+
+### 1. 数量指标由用户定，不得擅自下调
+用户说投 95 家就是 95 家。反风控的正确做法是**在满足数量前提下把行为做得像人**，不是砍量。池子不够时可尝试长尾词和相关职位；地区、薪资等筛选条件必须遵循用户授权，不能为凑数擅自放宽。不足时记录原因。
+
+### 2. 反风控四件套每轮必做
+- 开轮随机延迟 **45-240 秒**（`45000 + Math.floor(Math.random()*195000)`），打印实际值；
+- 关键词数组 **shuffle**，起始词不与上一轮撞车；
+- 每投一家随机等 **5-20 秒**；
+- 动作顺序交替（先投后清 / 只投 / 先清后投 / 全量扫后投）。
+
+排班时间避开整点/半点，间隔在 42-74 分钟不规则波动。详见 `references/anti-detection.md`。
+
+### 3. 绝不冒充用户表态
+面试时间、能否接受大小周/通勤、是否愿意去、offer 接不接——**只登记，不代答**。助手只回答对方提出的事实性问题（学历、到岗时间、薪资期望、通勤事实）。
+
+## 标准工作流
+
+### Step 1 — 建四份工作文件（每日）
+| 文件 | 作用 |
+|---|---|
+| `BOSS_AUTOPILOT_YYYYMMDD.md` | 当日作业说明：自检项、筛选门槛、话术铁律、事实边界、面试置顶池 |
+| `BOSS_ROUND_LOCK_YYYYMMDD.md` | append-only 运行锁：START/END 配对、30 分钟僵尸判定 |
+| `YYYY-MM-DD.md` | 当日日志：每轮实际投递、回复、附件、耗时、随机延迟值 |
+| `FOLLOWUP_YYYYMMDD.md` | 跟进清单：待回复 / 等电话 / 待确认 |
+
+模板见 `assets/`。
+
+### Step 2 — 排班
+按用户给的数量指标倒推轮数：`轮数 = 目标家数 / 每轮目标(8-10)`。每轮 prompt 必须写死：轮次时间、START/END、读作业说明、动态解析空间、数量目标、反风控四件套、附件代发、话术校验、收尾。
+
+### Step 3 — 执行单轮
+每个 ego-browser 脚本独立成文件，写到工作目录下 `round-NN.mjs`，**每轮新文件，不改旧文件重跑**。标准五步：
+1. `round-01.mjs` — 动态解析空间 + 随机延迟 + 会话基线；
+2. `round-02-search.mjs` — 关键词搜索 + 卡片初筛；
+3. `round-03-detail.mjs` — 详情页读真实薪资/JD/按钮状态；
+4. `round-04-apply.mjs` — 立即沟通 + VERIFY + 定制首句 + 间隔；
+5. `round-05-scan.mjs` — 全量扫会话，处理附件卡/未回提问/面试邀请。
+
+`scripts/round-template/` 仅包含 01 和 04 两个示例骨架，并非完整流水线；02/03/05 以及 `meta.json`、`candidates-to-apply.json` 需由执行者按任务编写并核验。未经实际验证不要声称可一键运行。
+
+### Step 4 — 收尾
+- 追加 `END <轮次> <ISO>` 到锁文件，异常写 `END interrupted=<原因>`；
+- 日志追加本轮实际数据（含随机延迟值、实际投递数、跳过原因）；
+- 收尾轮第一段必须是 **★面试置顶池**。
+
+## 关键操作要点（踩过坑的）
+
+### 空间解析（绝不写死 id）
+ego 重启后 space id 会变。按 profileId + 标签解析：
+
+```js
+const all = await listTaskSpaces();
+const entry = all.find((s) => s.profileId === "Profile 3" &&
+  (s.recentTabTitles || []).some((t) => t.includes("BOSS"))) ||
+  all.find((s) => s.profileId === "Profile 3");
+let task = entry.ownership === "user" ? await claimTaskSpace(entry.id) : await taskSpace(entry.id);
+let page = null;
+try { const m = await task.pages(); if (m && m.length) page = m[0]; } catch (e) {}
+if (!page) { const tabs = await task.tabs(); const a = tabs.find((t) => t.active) || tabs[0]; page = a ? await task.adopt(a.page) : await task.newPage(); }
+```
+
+### 发消息
+- `#chat-input` 是 contenteditable，**`page.fill` 无效**，必须坐标点击后 `page.keyboard.type(text,{delay:40-70})` + `Enter`；
+- **VERIFY 只取 `.chat-conversation` innerText 前 130 字**（`.chat-user-info`/`.chat-title` 已失效），公司名 + 岗位词必须同时命中；读整页 innerText 会因左侧列表含公司名而假阳性错发；
+- `a.btn.btn-startchat` 先 `scrollIntoView({block:'center'})` → 等 ≥600ms → 再取坐标点击。
+
+### 附件简历代发（助手职责）
+对方发「我想要一份您的附件简历，您是否同意」→ **助手直接发**。
+坐标点开会话 → 工具栏「发简历」→ `li.list-item` 点**行中心** → 点 `button.btn-confirm`（不要点 `btn-send disabled`）→ 复核会话出现「已发送给Boss」。**不需要先点卡片的「同意」**。
+按岗位选版本：AI/智能体岗发 AI 版，跨境/产品开发岗发跨境版。
+
+### 面试邀请卡
+只登记进置顶池，**不点同意、不代定时间**。面试时间必须本人回。
+
+## 地点和路线核验（高德）
+
+在本机 shell 使用 `node scripts/run-route.cjs --to "目的地" --from "起点"`；Windows 下需安装 Node.js 与 ego-browser。启动器会把参数写入提交给 ego 的脚本，因为当前 ego 运行时不继承 shell 环境变量。直接运行 `ego-browser nodejs < scripts/route-check.mjs` 仅使用脚本内默认地点；不要依赖 `ROUTE_TO=...`。
+
+脚本核验高德地点搜索，未实现可可靠读取的路线规划或通勤时长。`geoobj` 是地图视野边界，不是地点坐标。搜索页失败或登录墙时输出 `POI_FAILED`、退出码非零；不能将联想词或旧视野当作地点详情。用户需登录时由本人处理。不要猜测通勤时间。
+
+## 参考资料
+
+- `references/anti-detection.md` — 反风控完整规则与实测数据
+- `references/full-playbook.md` — 完整作业手册（筛选门槛、话术、事实边界、坑位清单）
+- `references/verification.md` — 校验流程与失败处理
+- `scripts/preflight.mjs` — 前置环境自检
+- `scripts/route-check.mjs` / `scripts/run-route.cjs` — 高德地点查找与启动器（不输出通勤时长）
+- `scripts/round-template/` — 单轮脚本骨架
+- `assets/` — 四类工作文件模板

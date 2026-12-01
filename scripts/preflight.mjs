@@ -1,0 +1,129 @@
+// 前置环境自检：ego-browser / BOSS 登录 / 高德登录 / 依赖 skill
+// 用法：ego-browser nodejs < preflight.mjs
+// 输出：PREFLIGHT_JSON {...}（供 agent 解析）
+
+const fs = await import("node:fs/promises");
+const os = await import("node:os");
+const path = await import("node:path");
+const { execSync } = await import("node:child_process");
+
+const HOME = os.homedir();
+const result = {
+  timestamp: new Date().toISOString(),
+  platform: process.platform,
+  ego: { ok: false, path: null, note: "" },
+  boss: { ok: false, url: null, note: "" },
+  amap: { ok: false, url: null, note: "", required: false },
+  egoSkill: { ok: false, path: null },
+  overall: "FAIL",
+};
+
+// ---- 1) 找 ego-browser 可执行文件（三处候选）----
+const candidates = [
+  path.join(HOME, "bin", "ego-browser"),
+  path.join(HOME, ".local", "share", "ego", "active_version_dir", "ego-browser.exe"),
+  path.join(process.env.APPDATA || path.join(HOME, "AppData", "Roaming"), "npm", "ego-browser.cmd"),
+];
+for (const c of candidates) {
+  try {
+    const st = await fs.stat(c);
+    if (st.isFile() || st.isSymbolicLink()) {
+      result.ego.ok = true;
+      result.ego.path = c;
+      result.ego.note = "executable found";
+      break;
+    }
+  } catch (e) { /* try next */ }
+}
+
+// ---- 2) 找 ego-browser skill ----
+const skillCandidates = [
+  path.join(HOME, ".workbuddy", "skills", "ego-browser", "SKILL.md"),
+  path.join(HOME, ".claude", "skills", "ego-browser", "SKILL.md"),
+  path.join(HOME, ".agents", "skills", "ego-browser", "SKILL.md"),
+  path.join(HOME, ".codex", "skills", "ego-browser", "SKILL.md"),
+];
+for (const s of skillCandidates) {
+  try { await fs.access(s); result.egoSkill.ok = true; result.egoSkill.path = s; break; } catch (e) {}
+}
+
+// ---- 3) BOSS / 高德 登录态（需 ego 环境）----
+let task = null;
+let page = null;
+const hasEgoRuntime = typeof listTaskSpaces === "function";
+
+if (hasEgoRuntime) {
+  try {
+    const all = await listTaskSpaces();
+    const entry = all.find((s) =>
+      (s.profileId === "Profile 3" || s.profileId === "Profile 2") &&
+      (s.recentTabTitles || []).some((t) => t.includes("BOSS"))
+    ) || all.find((s) => (s.recentTabTitles || []).some((t) => t.includes("BOSS")));
+
+    if (entry) {
+      task = entry.ownership === "user" ? await claimTaskSpace(entry.id) : await taskSpace(entry.id);
+      // Isolate the check in a new page; never navigate an existing user tab.
+      page = await task.newPage();
+
+      // BOSS
+      await page.goto("https://www.zhipin.com/web/geek/chat", { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(2500);
+      const bossUrl = String(await page.url());
+      result.boss.url = bossUrl;
+      const bossEvidence = await page.evaluate(() => ({
+        chatList: !!document.querySelector(".user-list"),
+        chatArea: !!document.querySelector(".chat-conversation"),
+        blocked: /扫码登录|安全验证|滑块验证|访问异常/.test(document.body?.innerText || "")
+      }));
+      result.boss.ok = bossUrl.includes("zhipin.com/web/geek/chat") && !bossUrl.includes("/web/user/") && bossEvidence.chatList && bossEvidence.chatArea && !bossEvidence.blocked;
+      result.boss.note = result.boss.ok ? "chat page and conversation list confirmed" : "LOGIN_OR_PAGE_UNVERIFIED - inspect login and verification in browser";
+
+      // 高德（只记录，是否必需由调用方决定）
+      try {
+        await page.goto("https://www.amap.com/", { waitUntil: "domcontentloaded" });
+        await page.waitForTimeout(2200);
+        const amapUrl = String(await page.url());
+        const amapBody = await page.evaluate(() => (document.body ? document.body.innerText : "").slice(0, 600));
+        result.amap.url = amapUrl;
+        result.amap.ok = !/登录|login/i.test(amapBody.slice(0, 200)) && !amapUrl.includes("login");
+        result.amap.note = result.amap.ok ? "accessible" : "login wall detected or route feature needs login";
+      } catch (e) {
+        result.amap.note = "amap check skipped: " + e.message;
+      }
+      await page.close();
+      page = null;
+    } else {
+      result.boss.note = "no BOSS tab found in any ego space - user must open BOSS in ego browser and login";
+    }
+  } catch (e) {
+    if (page) { try { await page.close(); } catch {} }
+    result.boss.note = "ego runtime error: " + e.message;
+  }
+} else {
+  result.boss.note = "not running inside ego-browser nodejs runtime - execute: ego-browser nodejs < preflight.mjs";
+}
+
+// ---- 4) 总判定 ----
+const blockers = [];
+if (!result.ego.ok) blockers.push("ego-browser executable missing");
+if (!result.egoSkill.ok) blockers.push("ego-browser skill missing");
+if (!result.boss.ok) blockers.push("BOSS not logged in");
+if (globalThis.REQUIRE_AMAP && !result.amap.ok) blockers.push("Amap not verified for route task");
+result.overall = blockers.length === 0 ? "PASS" : "FAIL";
+result.blockers = blockers;
+
+console.log("PREFLIGHT_JSON " + JSON.stringify(result, null, 1));
+console.log("\n=== 人读版 ===");
+for (const [k, v] of Object.entries({ ego: result.ego, egoSkill: result.egoSkill, boss: result.boss, amap: result.amap })) {
+  console.log(`${k.padEnd(9)} ${v.ok ? "OK  " : "FAIL"} ${v.note || v.path || ""}`);
+}
+console.log("OVERALL   " + result.overall);
+if (blockers.length) console.log("BLOCKERS  " + blockers.join(" | "));
+if (blockers.length) process.exitCode = 1;
+
+await fs.mkdir(path.join(HOME, ".workbuddy", "job-hunter-preflight"), { recursive: true });
+await fs.writeFile(
+  path.join(HOME, ".workbuddy", "job-hunter-preflight", "last-result.json"),
+  JSON.stringify(result, null, 1),
+  "utf8"
+);
