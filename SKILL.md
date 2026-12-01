@@ -1,9 +1,9 @@
 ---
 name: job-hunter-autopilot
-description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，含前置环境自检（ego lite / BOSS 登录 / 高德地图登录）、反风控排班、多轮投递、话术校验、附件简历代发、面试置顶池、消息跟进、通勤路线核验。当用户要求"自动找工作/自动投 BOSS/批量投递/设置求职轮次/回 HR 消息/查通勤路线"，或提到 BOSS 直聘求职代管时使用。适用于任何通用 agent（WorkBuddy / Claude Code / Hermes 等），只要能执行 shell 和读写文件。
+description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，含前置环境自检（ego lite / BOSS 登录 / 高德地图登录）、反风控排班、多轮投递、话术校验、附件简历代发、面试置顶池、消息跟进、通勤路线核验。当用户要求"自动找工作/自动投 BOSS/批量投递/设置求职轮次/回 HR 消息/查通勤路线"，或提到 BOSS 直聘求职代管时使用。适用于可运行 ego-browser 并具备所需浏览器访问权限的 agent；部分流程需要按用户需求编写和核验。
 ---
 
-# BOSS 求职自动化（开箱即用）
+# BOSS 求职自动化工作流
 
 ## 用途
 
@@ -18,7 +18,7 @@ description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，
 
 ## 第一优先级：前置环境自检（未通过不得投岗）
 
-**收到任何求职任务，先跑 `scripts/preflight.mjs`**。它依次检查：
+**收到任何求职任务，先跑 `scripts/preflight.mjs`**。多配置或指定空间时，优先使用 `node scripts/run-preflight.cjs --profile "配置ID" --space "空间名"`，脚本会严格限定范围。它依次检查：
 
 1. **ego-browser 可执行**：三处候选路径依次尝试（bash 转发 / Windows PATH / npm cmd）。
 2. **BOSS 已登录**：打开 `/web/geek/chat`，若跳 `/web/user/` 则判 `LOGIN_EXPIRED`。
@@ -68,7 +68,7 @@ description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，
 4. `round-04-apply.mjs` — 立即沟通 + VERIFY + 定制首句 + 间隔；
 5. `round-05-scan.mjs` — 全量扫会话，处理附件卡/未回提问/面试邀请。
 
-`scripts/round-template/` 仅包含 01 和 04 两个示例骨架，并非完整流水线；02/03/05 以及 `candidates-to-apply.json` 需由执行者按任务编写并核验。第 04 阶段优先读取 `meta.json`，该文件不存在时读取第 01 阶段生成的 `kw-order.json`。未经实际验证不要声称可一键运行。
+`scripts/round-template/` 仅包含 01 和 04 两个示例骨架，并非完整流水线；运行前必须在两个模板中配置 `OUT`、`PROFILE_ID`、`SPACE_NAME`；02/03/05 以及 `candidates-to-apply.json` 需由执行者按任务编写并核验。第 04 阶段优先读取 `meta.json`，该文件不存在时读取第 01 阶段生成的 `kw-order.json`。未经实际验证不要声称可一键运行。
 
 ### Step 4 — 收尾
 - 追加 `END <轮次> <ISO>` 到锁文件，异常写 `END interrupted=<原因>`；
@@ -84,7 +84,9 @@ ego 重启后 space id 会变。先确认用户指定的浏览器配置；未指
 const all = await listTaskSpaces();
 const selectedId = (await profiles()).find((p) => p.isDefault)?.id;
 if (!selectedId) throw new Error("NO_SELECTED_PROFILE");
+const requestedName = globalThis.EGO_SPACE_NAME; // 用户指定空间时必须传入
 const entry = all.find((s) => s.profileId === selectedId &&
+  (!requestedName || s.name === requestedName) &&
   (s.recentTabTitles || []).some((t) => t.includes("BOSS")));
 if (!entry) throw new Error("NO_BOSS_IN_SELECTED_PROFILE");
 let task = entry.ownership === "user" ? await claimTaskSpace(entry.id) : await taskSpace(entry.id);
@@ -108,7 +110,7 @@ if (!page) { const tabs = await task.tabs(); const a = tabs.find((t) => t.active
 
 ## 地点和路线核验（高德）
 
-在本机 shell 使用 `node scripts/run-route.cjs --to "目的地" --from "起点"`；Windows 下需安装 Node.js 与 ego-browser。启动器会把参数写入提交给 ego 的脚本，因为当前 ego 运行时不继承 shell 环境变量。直接运行 `ego-browser nodejs < scripts/route-check.mjs` 仅使用脚本内默认地点；不要依赖 `ROUTE_TO=...`。
+在本机 shell 使用 `node scripts/run-route.cjs --profile "配置ID" --space "空间名" --to "目的地" --from "起点"`（配置和空间参数可省略）；Windows 下需安装 Node.js 与 ego-browser。启动器会把参数写入提交给 ego 的脚本，因为当前 ego 运行时不继承 shell 环境变量。直接运行 `ego-browser nodejs < scripts/route-check.mjs` 仅使用脚本内默认地点；不要依赖 `ROUTE_TO=...`。
 
 脚本核验高德地点搜索，并在地点详情结构化数据中读取经纬度，验证成功输出 `POI_RESOLVED` 和 `POI_COORDINATES`。`GEOOBJ_VIEWPORT` 是地图视野边界，不是地点坐标；详情页未返回时为 null。脚本未实现可可靠读取的路线规划或通勤时长。搜索页失败或登录墙时输出 `POI_FAILED`、退出码非零；不能将联想词或旧视野当作地点详情。用户需登录时由本人处理。不要猜测通勤时间。
 

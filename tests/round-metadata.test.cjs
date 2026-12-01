@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const code=fs.readFileSync(path.join(__dirname,'../scripts/round-template/round-04.mjs'),'utf8').replace('await import("node:fs/promises")','fakeFs');
+const code=fs.readFileSync(path.join(__dirname,'../scripts/round-template/round-04.mjs'),'utf8').replace('await import("node:fs/promises")','fakeFs').replace('REPLACE_WITH_ABSOLUTE_WORK_DIRECTORY','F:/test').replace('REPLACE_WITH_YOUR_PROFILE_ID','Profile 2').replace('REPLACE_WITH_YOUR_SPACE_NAME','专用空间');
 const Run=Object.getPrototypeOf(async function(){}).constructor;
 const candidate={jid:'abc',company:'公司',keys:['公司'],phrase:'岗位',msg:'消息'};
 async function run(mode){let reads=[],hit=false;const fakeFs={readFile:async p=>{reads.push(p);if(p.endsWith('/meta.json')){if(mode==='invalid')return '{';if(mode==='permission'){const e=new Error('denied');e.code='EACCES';throw e}if(mode==='missing'){const e=new Error('missing');e.code='ENOENT';throw e}return '{"targetCount":5}'}if(p.endsWith('/kw-order.json'))return '{"targetCount":7}';return JSON.stringify([candidate])}};const log=console.log;console.log=()=>{};try{await new Run('fakeFs','listTaskSpaces',code)(fakeFs,()=>{hit=true;throw Error('BROWSER_REACHED')})}catch(e){return {error:e.message,reads,hit}}finally{console.log=log}}

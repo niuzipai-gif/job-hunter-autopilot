@@ -62,8 +62,11 @@ if (hasEgoRuntime) {
     if (!selectedProfile) throw new Error("NO_SELECTED_PROFILE");
     result.profile = { ok: true, id: selectedProfile.id, note: "selected ego profile" };
     const all = await listTaskSpaces();
+    const spaceName = globalThis.EGO_SPACE_NAME;
     const entry = all.find(s => s.profileId === selectedProfile.id &&
+      (!spaceName || s.name === spaceName) &&
       (s.recentTabTitles || []).some(t => t.includes("BOSS")));
+    result.space = { requested: spaceName || null, id: entry?.id ?? null };
 
 
     if (entry) {
@@ -99,7 +102,7 @@ if (hasEgoRuntime) {
       await page.close();
       page = null;
     } else {
-      result.boss.note = "no BOSS tab in selected profile - open BOSS in that profile and login";
+      result.boss.note = "no BOSS tab in the selected profile or requested space";
     }
   } catch (e) {
     if (page) { try { await page.close(); } catch {} }
@@ -114,7 +117,7 @@ const blockers = [];
 if (!result.ego.ok) blockers.push("ego-browser executable missing");
 if (!result.profile.ok) blockers.push("ego profile not selected");
 if (!result.egoSkill.ok) blockers.push("ego-browser skill missing");
-if (!result.boss.ok) blockers.push("BOSS not logged in");
+if (!result.boss.ok) blockers.push("BOSS chat not verified");
 if (globalThis.REQUIRE_AMAP && !result.amap.ok) blockers.push("Amap not verified for route task");
 result.overall = blockers.length === 0 ? "PASS" : "FAIL";
 result.blockers = blockers;
@@ -128,9 +131,10 @@ console.log("OVERALL   " + result.overall);
 if (blockers.length) console.log("BLOCKERS  " + blockers.join(" | "));
 if (blockers.length) process.exitCode = 1;
 
-await fs.mkdir(path.join(HOME, ".workbuddy", "job-hunter-preflight"), { recursive: true });
-await fs.writeFile(
-  path.join(HOME, ".workbuddy", "job-hunter-preflight", "last-result.json"),
-  JSON.stringify(result, null, 1),
-  "utf8"
-);
+try {
+  const outputDir = globalThis.EGO_PREFLIGHT_OUTPUT_DIR || path.join(HOME, ".workbuddy", "job-hunter-preflight");
+  await fs.mkdir(outputDir, { recursive: true });
+  await fs.writeFile(path.join(outputDir, "last-result.json"), JSON.stringify(result, null, 1), "utf8");
+} catch (e) {
+  console.log("PREFLIGHT_LOG_WRITE_FAILED " + e.message);
+}

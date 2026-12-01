@@ -7,7 +7,8 @@ const profileId = globalThis.EGO_PROFILE_ID || availableProfiles.find(p => p.isD
 if (!availableProfiles.some(p => p.id === profileId)) throw new Error("NO_SELECTED_PROFILE");
 console.log("EGO_PROFILE " + profileId);
 const all = await listTaskSpaces();
-const inProfile = all.filter(s => s.ownership === "agent" && s.profileId === profileId);
+const spaceName = globalThis.EGO_SPACE_NAME;
+const inProfile = all.filter(s => s.ownership === "agent" && s.profileId === profileId && (!spaceName || s.name === spaceName));
 const entry = inProfile.find(s => (s.recentTabTitles || []).some(t => t.includes("高德"))) || inProfile.find(s => (s.recentTabTitles || []).some(t => t.includes("BOSS")));
 if (!entry) { console.log("NO_MAP_SPACE"); process.exitCode = 1; }
 else {

@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'../scripts/round-template/round-04.mjs'),'utf8').replace('await import("node:fs/promises")','fakeFs');
+const source=fs.readFileSync(path.join(__dirname,'../scripts/round-template/round-04.mjs'),'utf8').replace('await import("node:fs/promises")','fakeFs').replace('REPLACE_WITH_ABSOLUTE_WORK_DIRECTORY','F:/test').replace('REPLACE_WITH_YOUR_PROFILE_ID','Profile 2').replace('REPLACE_WITH_YOUR_SPACE_NAME','专用空间');
 const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
 const good={jid:'abcd_123',company:'公司',keys:['公司'],phrase:'岗位',msg:'你好'};
 async function run(meta,candidates){let browserCalled=false;const fakeFs={readFile:async p=>JSON.stringify(p.endsWith('meta.json')?meta:candidates)};try{await new AsyncFunction('fakeFs','listTaskSpaces',source)(fakeFs,()=>{browserCalled=true;throw Error('BROWSER_REACHED')});return {browserCalled,error:''}}catch(e){return {browserCalled,error:e.message}}}

@@ -2,20 +2,22 @@
 // 复制本文件到工作目录，改 OUT / PROFILE_ID / KW_POOL / PREV_START / ROUND_LABEL
 
 const fs = await import("node:fs/promises");
-const OUT = "F:/ego-work/boss/REPLACE-DATE-ROUND";
-const PROFILE_ID = "Profile 2";           // 改成客户实际 profile
+const OUT = "REPLACE_WITH_ABSOLUTE_WORK_DIRECTORY";
+const PROFILE_ID = "REPLACE_WITH_YOUR_PROFILE_ID";
+const SPACE_NAME = "REPLACE_WITH_YOUR_SPACE_NAME";           // 改成客户实际 profile
 const KW_POOL = ["AI产品经理", "跨境新品开发", "AI提效", "选品开发", "产品开发专员"];
 const PREV_START = "NONE";                // 上一轮的起始词，避免撞车
 const ROUND_LABEL = "ROUND";
+
+if (OUT.startsWith("REPLACE_") || PROFILE_ID.startsWith("REPLACE_") || SPACE_NAME.startsWith("REPLACE_")) throw new Error("EDIT_TEMPLATE_CONFIGURATION");
 
 const started = new Date();
 console.log("ROUND_START " + started.toISOString());
 
 // ---- 动态解析空间（绝不写死 id）----
 const all = await listTaskSpaces();
-const entry = all.find((s) => s.profileId === PROFILE_ID &&
-  (s.recentTabTitles || []).some((t) => t.includes("BOSS")))
-  || all.find((s) => s.profileId === PROFILE_ID);
+const entry = all.find((s) => s.profileId === PROFILE_ID && s.name === SPACE_NAME &&
+  (s.recentTabTitles || []).some((t) => t.includes("BOSS")));
 if (!entry) { console.log("FATAL_NO_SPACE"); process.exit(1); }
 let task = entry.ownership === "user" ? await claimTaskSpace(entry.id) : await taskSpace(entry.id);
 let page = null;

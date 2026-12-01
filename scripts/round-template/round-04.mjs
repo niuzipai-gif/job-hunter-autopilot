@@ -2,10 +2,13 @@
 // 复制后改 OUT / PROFILE_ID / ZT_URL / candidates 数组
 
 const fs = await import("node:fs/promises");
-const OUT = "F:/ego-work/boss/REPLACE-DATE-ROUND";
-const PROFILE_ID = "Profile 2";
+const OUT = "REPLACE_WITH_ABSOLUTE_WORK_DIRECTORY";
+const PROFILE_ID = "REPLACE_WITH_YOUR_PROFILE_ID";
+const SPACE_NAME = "REPLACE_WITH_YOUR_SPACE_NAME";
 const ZT_URL = "";  // 改成客户自己的，不要就删掉 ZT 后缀
 const ZT = "想更了解我可以看我的 ZT.AI：" + ZT_URL;
+
+if (OUT.startsWith("REPLACE_") || PROFILE_ID.startsWith("REPLACE_") || SPACE_NAME.startsWith("REPLACE_")) throw new Error("EDIT_TEMPLATE_CONFIGURATION");
 
 // round-01 writes kw-order.json; older/custom workflows may supply meta.json.
 // Only fall back on a missing file: malformed or unreadable meta.json must fail.
@@ -34,8 +37,8 @@ for (const [index, c] of candidates.entries()) {
 }
 
 const all = await listTaskSpaces();
-const entry = all.find((s) => s.profileId === PROFILE_ID &&
-  (s.recentTabTitles || []).some((t) => t.includes("BOSS"))) || all.find((s) => s.profileId === PROFILE_ID);
+const entry = all.find((s) => s.profileId === PROFILE_ID && s.name === SPACE_NAME &&
+  (s.recentTabTitles || []).some((t) => t.includes("BOSS")));
 if (!entry) { console.log("FATAL_NO_SPACE"); process.exit(1); }
 let task = entry.ownership === "user" ? await claimTaskSpace(entry.id) : await taskSpace(entry.id);
 let page = null;

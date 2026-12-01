@@ -4,7 +4,7 @@
 
 ![流程示意](docs/workflow.svg)
 
-> **当前状态：部分功能已验证。** 预检及高德地点和经纬度查询已在本机实测；投递、消息和附件流程仅提供部分脚本骨架，尚不能视为一键运行的完整程序。
+> **当前状态：部分功能已验证。** 预检及高德地点和经纬度查询已在本机实测；投递、消息和附件流程仅提供部分脚本骨架，尚不能视为一键运行的完整程序。模板运行前需设置个人工作目录、配置 ID 和空间名称。
 
 ## 演示视频
 
@@ -16,7 +16,7 @@
 
 ## 你需要准备
 
-- ego-browser / ego lite 和其 Skill；Windows 需 Node.js。
+- ego-browser / ego lite 和其 Skill；Windows 需 Node.js。部分受限 Agent 沙箱禁止 ego 连接或创建子进程，此时需由用户配置该宿主允许的访问方式，不能绕过沙箱。
 - 在 ego 浏览器选好默认配置并登录 BOSS，保留对应页面；需要地图时在同一配置登录高德。多账号时预检和地点查询只使用默认配置，不跨账号寻找其他页面。
 - 求职方向、筛选条件、简历事实及授权操作范围。
 
@@ -30,11 +30,19 @@ ego-browser nodejs < scripts/preflight.mjs
 
 `OVERALL PASS` 代表 BOSS 会话页面和基本依赖已验证，不代表其他网页操作都可用。地图项只检查可访问性。
 
+也可明确指定 ego 配置和空间（尤其适用于多账号）：
+
+```bash
+node scripts/run-preflight.cjs --profile "Profile 3" --space "你的测试空间名"
+```
+
 查找地点：
 
 ```bash
-node scripts/run-route.cjs --from "新生地铁站" --to "百度国际大厦"
+node scripts/run-route.cjs --profile "Profile 3" --space "你的测试空间名" --from "新生地铁站" --to "百度国际大厦"
 ```
+
+`--profile` 和 `--space` 均可省略；指定后严格匹配，不会回退到其他账号或空间。其他电脑请用自己的配置 ID 和空间名称。
 
 脚本从高德地点详情的结构化数据读取经纬度，验证成功输出 `POI_RESOLVED` 与 `POI_COORDINATES`。`GEOOBJ_VIEWPORT` 是地图视野范围，新版页面可能不提供；它并非地点坐标。脚本不提供已验证的通勤时长。当前 ego 运行时不会继承 shell 中的 `ROUTE_TO`，请使用上述启动器。
 
