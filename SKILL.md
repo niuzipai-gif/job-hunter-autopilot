@@ -108,7 +108,7 @@ if (!page) { const tabs = await task.tabs(); const a = tabs.find((t) => t.active
 
 在本机 shell 使用 `node scripts/run-route.cjs --to "目的地" --from "起点"`；Windows 下需安装 Node.js 与 ego-browser。启动器会把参数写入提交给 ego 的脚本，因为当前 ego 运行时不继承 shell 环境变量。直接运行 `ego-browser nodejs < scripts/route-check.mjs` 仅使用脚本内默认地点；不要依赖 `ROUTE_TO=...`。
 
-脚本核验高德地点搜索，未实现可可靠读取的路线规划或通勤时长。`geoobj` 是地图视野边界，不是地点坐标。搜索页失败或登录墙时输出 `POI_FAILED`、退出码非零；不能将联想词或旧视野当作地点详情。用户需登录时由本人处理。不要猜测通勤时间。
+脚本核验高德地点搜索，并在地点详情结构化数据中读取经纬度，验证成功输出 `POI_RESOLVED` 和 `POI_COORDINATES`。`GEOOBJ_VIEWPORT` 是地图视野边界，不是地点坐标；详情页未返回时为 null。脚本未实现可可靠读取的路线规划或通勤时长。搜索页失败或登录墙时输出 `POI_FAILED`、退出码非零；不能将联想词或旧视野当作地点详情。用户需登录时由本人处理。不要猜测通勤时间。
 
 ## 参考资料
 

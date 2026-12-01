@@ -22,20 +22,31 @@ else {
    if (!sug || !sug.text.replace(/[()（）\s]/g, "").includes(keyword.replace(/[()（）\s]/g, ""))) return {keyword, status:"NO_MATCH", suggestion:sug?.text||null};
    await page.mouse.click(sug.x,sug.y);
    await page.waitForTimeout(3500);
-   const result=await page.evaluate(() => ({url:location.href,title:document.title,text:(document.body?.innerText||"").slice(0,1500)}));
+   const result=await page.evaluate(() => {
+    const url=location.href, text=(document.body?.innerText||"").slice(0,1500);
+    const id=new URL(url).pathname.match(/^\/ssr\/place\/([A-Za-z0-9]+)$/)?.[1];
+    const node=id ? document.getElementById("place-schema-"+id) : null;
+    let schema=null;
+    try { if(node) { const data=JSON.parse(node.textContent || "{}"); schema={name:data.name,longitude:data.geo?.longitude,latitude:data.geo?.latitude}; } } catch {}
+    return {url,text,schema};
+   });
    const params=new URL(result.url).searchParams;
    const geoobj=params.get("geoobj");
-   const verified = /\/ssr\/place\//.test(new URL(result.url).pathname) && result.text.replace(/[()（）\s]/g, "").includes(keyword.replace(/[()（）\s]/g, "")) && !/未能获取|无法获取|抱歉|登录后查看/.test(result.text);
-   return {keyword,status:verified?"MATCHED":"UNVERIFIED",suggestion:sug.text,url:result.url,geoobj,detail:result.text.slice(0,500)};
+   const norm=x=>String(x||"").replace(/[()（）\s]/g, "");
+   const lng=Number(result.schema?.longitude), lat=Number(result.schema?.latitude);
+   const coordsOk=result.schema?.longitude != null && result.schema?.latitude != null && Number.isFinite(lng) && Number.isFinite(lat) && Math.abs(lng)<=180 && Math.abs(lat)<=90 && (lng!==0 || lat!==0);
+   const verified = /\/ssr\/place\//.test(new URL(result.url).pathname) && norm(result.schema?.name).includes(norm(keyword)) && norm(result.text).includes(norm(keyword)) && !/未能获取|无法获取|抱歉|登录后查看/.test(result.text) && coordsOk;
+   return {keyword,status:verified?"MATCHED":"UNVERIFIED",suggestion:sug.text,url:result.url,geoobj,coordinates:verified?{longitude:lng,latitude:lat,source:"amap_place_schema"}:null,detail:result.text.slice(0,500)};
   } finally { try {await page.close()} catch {} }
  }
  try {
   console.log("ROUTE "+FROM+" -> "+TO);
   const from=await searchPlace(FROM); console.log("FROM "+JSON.stringify(from));
   const to=await searchPlace(TO); console.log("TO "+JSON.stringify(to));
+  console.log("POI_COORDINATES "+JSON.stringify(to.coordinates||null));
   console.log("GEOOBJ_VIEWPORT "+JSON.stringify(to.geoobj||null));
   console.log("ROUTE_DETAIL_UNAVAILABLE (地点查询不等于通勤路线或时长)");
-  const ok=from.status==="MATCHED" && to.status==="MATCHED" && Boolean(to.geoobj);
+  const ok=from.status==="MATCHED" && to.status==="MATCHED" && Boolean(from.coordinates) && Boolean(to.coordinates);
   console.log("RESULT "+(ok?"POI_RESOLVED":"POI_FAILED"));
   if(!ok) process.exitCode=1;
  } catch(e) {console.log("SEARCH_ERR "+e.message);console.log("RESULT POI_FAILED");process.exitCode=1;}
