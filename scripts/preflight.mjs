@@ -11,6 +11,7 @@ const HOME = os.homedir();
 const result = {
   timestamp: new Date().toISOString(),
   platform: process.platform,
+  profile: { ok: false, id: null, note: "" },
   ego: { ok: false, path: null, note: "" },
   boss: { ok: false, url: null, note: "" },
   amap: { ok: false, url: null, note: "", required: false },
@@ -54,11 +55,16 @@ const hasEgoRuntime = typeof listTaskSpaces === "function";
 
 if (hasEgoRuntime) {
   try {
+    // Never fall back to a different browser profile: accounts may differ.
+    const availableProfiles = await profiles();
+    const requestedProfile = globalThis.EGO_PROFILE_ID || availableProfiles.find(p => p.isDefault)?.id;
+    const selectedProfile = availableProfiles.find(p => p.id === requestedProfile);
+    if (!selectedProfile) throw new Error("NO_SELECTED_PROFILE");
+    result.profile = { ok: true, id: selectedProfile.id, note: "selected ego profile" };
     const all = await listTaskSpaces();
-    const entry = all.find((s) =>
-      (s.profileId === "Profile 3" || s.profileId === "Profile 2") &&
-      (s.recentTabTitles || []).some((t) => t.includes("BOSS"))
-    ) || all.find((s) => (s.recentTabTitles || []).some((t) => t.includes("BOSS")));
+    const entry = all.find(s => s.profileId === selectedProfile.id &&
+      (s.recentTabTitles || []).some(t => t.includes("BOSS")));
+
 
     if (entry) {
       task = entry.ownership === "user" ? await claimTaskSpace(entry.id) : await taskSpace(entry.id);
@@ -93,7 +99,7 @@ if (hasEgoRuntime) {
       await page.close();
       page = null;
     } else {
-      result.boss.note = "no BOSS tab found in any ego space - user must open BOSS in ego browser and login";
+      result.boss.note = "no BOSS tab in selected profile - open BOSS in that profile and login";
     }
   } catch (e) {
     if (page) { try { await page.close(); } catch {} }
@@ -106,6 +112,7 @@ if (hasEgoRuntime) {
 // ---- 4) 总判定 ----
 const blockers = [];
 if (!result.ego.ok) blockers.push("ego-browser executable missing");
+if (!result.profile.ok) blockers.push("ego profile not selected");
 if (!result.egoSkill.ok) blockers.push("ego-browser skill missing");
 if (!result.boss.ok) blockers.push("BOSS not logged in");
 if (globalThis.REQUIRE_AMAP && !result.amap.ok) blockers.push("Amap not verified for route task");
@@ -114,7 +121,7 @@ result.blockers = blockers;
 
 console.log("PREFLIGHT_JSON " + JSON.stringify(result, null, 1));
 console.log("\n=== 人读版 ===");
-for (const [k, v] of Object.entries({ ego: result.ego, egoSkill: result.egoSkill, boss: result.boss, amap: result.amap })) {
+for (const [k, v] of Object.entries({ ego: result.ego, egoSkill: result.egoSkill, profile: result.profile, boss: result.boss, amap: result.amap })) {
   console.log(`${k.padEnd(9)} ${v.ok ? "OK  " : "FAIL"} ${v.note || v.path || ""}`);
 }
 console.log("OVERALL   " + result.overall);

@@ -2,8 +2,13 @@
 // use run-route.cjs to pass arguments, or edit the defaults below before running directly.
 const FROM = globalThis.ROUTE_CONFIG?.from || "新生地铁站";
 const TO = globalThis.ROUTE_CONFIG?.to || "百度国际大厦";
+const availableProfiles = await profiles();
+const profileId = globalThis.EGO_PROFILE_ID || availableProfiles.find(p => p.isDefault)?.id;
+if (!availableProfiles.some(p => p.id === profileId)) throw new Error("NO_SELECTED_PROFILE");
+console.log("EGO_PROFILE " + profileId);
 const all = await listTaskSpaces();
-const entry = all.find(s => s.ownership === "agent" && (s.recentTabTitles || []).some(t => t.includes("高德")));
+const inProfile = all.filter(s => s.ownership === "agent" && s.profileId === profileId);
+const entry = inProfile.find(s => (s.recentTabTitles || []).some(t => t.includes("高德"))) || inProfile.find(s => (s.recentTabTitles || []).some(t => t.includes("BOSS")));
 if (!entry) { console.log("NO_MAP_SPACE"); process.exitCode = 1; }
 else {
  const task = await taskSpace(entry.id);

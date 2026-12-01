@@ -78,13 +78,15 @@ description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，
 ## 关键操作要点（踩过坑的）
 
 ### 空间解析（绝不写死 id）
-ego 重启后 space id 会变。按 profileId + 标签解析：
+ego 重启后 space id 会变。先确认用户指定的浏览器配置；未指定时使用当前默认配置，只在该配置下按 BOSS 标签解析，不能跨账号回退：
 
 ```js
 const all = await listTaskSpaces();
-const entry = all.find((s) => s.profileId === "Profile 3" &&
-  (s.recentTabTitles || []).some((t) => t.includes("BOSS"))) ||
-  all.find((s) => s.profileId === "Profile 3");
+const selectedId = (await profiles()).find((p) => p.isDefault)?.id;
+if (!selectedId) throw new Error("NO_SELECTED_PROFILE");
+const entry = all.find((s) => s.profileId === selectedId &&
+  (s.recentTabTitles || []).some((t) => t.includes("BOSS")));
+if (!entry) throw new Error("NO_BOSS_IN_SELECTED_PROFILE");
 let task = entry.ownership === "user" ? await claimTaskSpace(entry.id) : await taskSpace(entry.id);
 let page = null;
 try { const m = await task.pages(); if (m && m.length) page = m[0]; } catch (e) {}

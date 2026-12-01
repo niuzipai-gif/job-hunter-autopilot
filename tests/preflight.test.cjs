@@ -7,10 +7,11 @@ const Run=Object.getPrototypeOf(async function(){}).constructor;
 async function test(opts){
  let url=''; const page={goto:async u=>{url=u},waitForTimeout:async()=>{},url:async()=>url,evaluate:async fn=>fn.toString().includes('chatList')?{chatList:opts.list,chatArea:opts.area,blocked:opts.blocked}:opts.mapText,close:async()=>{}};
  const task={newPage:async()=>page};let lines=[];const old=console.log;console.log=(...a)=>lines.push(a.join(' '));globalThis.REQUIRE_AMAP=opts.required;
- try{await new Run('fakeImport','listTaskSpaces','taskSpace','claimTaskSpace',source)(async s=>mocks[s],async()=>[{id:1,ownership:'agent',recentTabTitles:['BOSS']}],async()=>task,async()=>task)}finally{console.log=old;globalThis.REQUIRE_AMAP=false;process.exitCode=0}
+ try{await new Run('fakeImport','profiles','listTaskSpaces','taskSpace','claimTaskSpace',source)(async s=>mocks[s],async()=>[{id:'Profile 3',isDefault:true}],async()=>[{id:2,profileId:'Profile 2',ownership:'agent',recentTabTitles:['BOSS']},...(opts.noSelectedBoss?[]:[{id:1,profileId:'Profile 3',ownership:'agent',recentTabTitles:['BOSS']}])],async id=>{if(id!==1)throw Error('WRONG_PROFILE');return task},async()=>task)}finally{console.log=old;globalThis.REQUIRE_AMAP=false;process.exitCode=0}
  const output=lines.find(x=>x.startsWith('PREFLIGHT_JSON '));return JSON.parse(output.slice('PREFLIGHT_JSON '.length));
 }
 (async()=>{let x=await test({list:true,area:true,blocked:false,mapText:'地图',required:false});assert.equal(x.overall,'PASS');
 x=await test({list:false,area:false,blocked:true,mapText:'地图',required:false});assert.equal(x.overall,'FAIL');assert.equal(x.boss.ok,false);
 x=await test({list:true,area:true,blocked:false,mapText:'登录',required:true});assert.equal(x.overall,'FAIL');
-console.log('PASS: confirmed chat / blocked or missing chat / required map unavailable');})().catch(e=>{console.error(e);process.exitCode=1});
+x=await test({list:true,area:true,blocked:false,mapText:'地图',required:false,noSelectedBoss:true});assert.equal(x.overall,'FAIL');assert.match(x.boss.note,/selected profile/);
+console.log('PASS: profile isolation / confirmed chat / blocked or missing chat / required map unavailable');})().catch(e=>{console.error(e);process.exitCode=1});
