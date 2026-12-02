@@ -5,11 +5,15 @@ const fs = await import("node:fs/promises");
 const OUT = "REPLACE_WITH_ABSOLUTE_WORK_DIRECTORY";
 const PROFILE_ID = "REPLACE_WITH_YOUR_PROFILE_ID";
 const SPACE_NAME = "REPLACE_WITH_YOUR_SPACE_NAME";           // 改成客户实际 profile
-const KW_POOL = ["AI产品经理", "跨境新品开发", "AI提效", "选品开发", "产品开发专员"];
+const KW_POOL = []; // 必须填写用户批准的岗位关键词
+const TARGET_COUNT = 0; // 必须按用户批准的本轮目标填写正整数
 const PREV_START = "NONE";                // 上一轮的起始词，避免撞车
 const ROUND_LABEL = "ROUND";
 
 if (OUT.startsWith("REPLACE_") || PROFILE_ID.startsWith("REPLACE_") || SPACE_NAME.startsWith("REPLACE_")) throw new Error("EDIT_TEMPLATE_CONFIGURATION");
+
+if (!Array.isArray(KW_POOL) || KW_POOL.length < 1 || KW_POOL.some(k => typeof k !== "string" || !k.trim())) throw new Error("EDIT_KEYWORDS");
+if (!Number.isSafeInteger(TARGET_COUNT) || TARGET_COUNT < 1) throw new Error("EDIT_TARGET_COUNT");
 
 const started = new Date();
 console.log("ROUND_START " + started.toISOString());
@@ -70,12 +74,12 @@ console.log("CHATLIST_COUNT " + chat.length);
 // ---- 关键词 shuffle + 起始词避撞 ----
 const shuffle = (a) => { const r = [...a]; for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
 const kws = shuffle(KW_POOL);
-if (kws[0] === PREV_START) {
+if (kws.length > 1 && kws[0] === PREV_START) {
   const t = kws[0]; kws[0] = kws[1]; kws[1] = t;
   console.log("KW_START_SWAPPED");
 }
-// ★数量由用户指标决定，这里给 8-10，不要擅自下调
-const targetCount = 8 + Math.floor(Math.random() * 3);
+// 数量由用户授权决定，不要随机改写
+const targetCount = TARGET_COUNT;
 await fs.writeFile(OUT + "/kw-order.json", JSON.stringify({ kws, targetCount, prevStart: PREV_START }, null, 1), "utf8");
 console.log("TARGET_COUNT " + targetCount);
 console.log("KW_ORDER " + JSON.stringify(kws));

@@ -36,6 +36,19 @@ for (const [index, c] of candidates.entries()) {
   }
 }
 
+// This local journal prevents blind retries within the same work directory.
+// It does not replace an atomic cross-round lock or a shared application ledger.
+const journalPath = OUT + "/contact-attempts.jsonl";
+let priorJournal = "";
+try { priorJournal = await fs.readFile(journalPath, "utf8"); }
+catch (e) { if (e.code !== "ENOENT") throw e; }
+const attempted = new Set();
+for (const line of priorJournal.split(/\r?\n/).filter(Boolean)) {
+  const event = JSON.parse(line);
+  if (event.kind === "contact_attempt") attempted.add(event.jid);
+}
+const appendEvent = async event => fs.appendFile(journalPath, JSON.stringify({ ...event, at: new Date().toISOString() }) + "\n", "utf8");
+
 const all = await listTaskSpaces();
 const entry = all.find((s) => s.profileId === PROFILE_ID && s.name === SPACE_NAME &&
   (s.recentTabTitles || []).some((t) => t.includes("BOSS")));
@@ -50,6 +63,7 @@ let sent = 0;
 
 for (const j of candidates) {
   if (sent >= TARGET) { console.log("TARGET_REACHED at " + j.company); break; }
+  if (attempted.has(j.jid)) { report.push({ company: j.company, jid: j.jid, status: "skip_prior_attempt_requires_reconciliation" }); continue; }
   console.log("\n### APPLY " + j.company + " | " + (j.brief || ""));
 
   await page.goto("https://www.zhipin.com/job_detail/" + j.jid + ".html");
@@ -83,6 +97,9 @@ for (const j of candidates) {
   });
   if (!rect || !rect.x) { report.push({ company: j.company, status: "no_btn_rect" }); continue; }
   await page.waitForTimeout(680 + Math.floor(Math.random() * 500));
+  // Clicking may immediately send a greeting: persist intent before the click.
+  await appendEvent({ kind: "contact_attempt", jid: j.jid, company: j.company });
+  attempted.add(j.jid);
   await page.mouse.click(rect.x, rect.y);
   await page.waitForTimeout(3400 + Math.floor(Math.random() * 1800));
 
@@ -102,7 +119,7 @@ for (const j of candidates) {
     }, k);
     if (item) break;
   }
-  if (!item) { report.push({ company: j.company, status: "abort_no_conversation" }); continue; }
+  if (!item) { report.push({ company: j.company, status: "abort_no_conversation" }); await appendEvent({ kind: "unverified", jid: j.jid, reason: "no_conversation" }); break; }
   await page.mouse.move(item.x, item.y);
   await page.waitForTimeout(220);
   await page.mouse.click(item.x, item.y);
@@ -120,9 +137,10 @@ for (const j of candidates) {
   if (!keyOk || !verify.head.includes(j.phrase)) {
     console.log("ABORT_WRONG_CONVERSATION " + verify.head.slice(0, 80));
     report.push({ company: j.company, status: "abort_verify", head: verify.head.slice(0, 90) });
-    continue;
+    await appendEvent({ kind: "unverified", jid: j.jid, reason: "wrong_conversation" });
+    break;
   }
-  if (!verify.hasInput || !verify.rect) { report.push({ company: j.company, status: "abort_no_input" }); continue; }
+  if (!verify.hasInput || !verify.rect) { report.push({ company: j.company, status: "abort_no_input" }); await appendEvent({ kind: "unverified", jid: j.jid, reason: "no_input" }); break; }
   console.log("VERIFY_OK");
 
   const countOccurrences = (text, needle) => needle ? text.split(needle).length - 1 : 0;
@@ -140,6 +158,7 @@ for (const j of candidates) {
   const typed = await page.evaluate(() => { const i = document.querySelector("#chat-input"); return i ? (i.innerText || "") : ""; });
   if (typed.trim() !== j.msg.trim()) {
     report.push({ company: j.company, status: "abort_typed_mismatch" });
+    await appendEvent({ kind: "unverified", jid: j.jid, reason: "typed_mismatch" });
     console.log("ABORT_TYPED_MISMATCH: stop; inspect the unsent draft");
     break;
   }
@@ -158,6 +177,8 @@ for (const j of candidates) {
   console.log("SENT_ECHO " + echo.ok + " ZT " + echo.hasZT);
   if (echo.ok) sent++;
   report.push({ company: j.company, status: echo.ok ? "sent" : "sent_unverified", salary: st.salary, area: st.area, jid: j.jid, zt: echo.hasZT });
+  await appendEvent({ kind: echo.ok ? "sent_verified" : "unverified", jid: j.jid });
+  if (!echo.ok) { console.log("STOP_UNVERIFIED: reconcile before continuing"); break; }
 
   // ★每家随机间隔 5-20 秒
   const gap = 5000 + Math.floor(Math.random() * 15000);

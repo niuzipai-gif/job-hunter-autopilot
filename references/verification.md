@@ -86,17 +86,6 @@ const pending = reqIdx >= 0 && (sentIdx < 0 || sentIdx < reqIdx);
 
 ## 运行锁判定
 
-```
-START <轮次> <ISO>
-END <轮次> <ISO>
-RELEASE <旧轮> reason=stale_start_abandoned
-```
+追加 START/END 日志不是原子锁。运行前需使用宿主支持的独占锁或原子互斥；未配对 START 不因超过固定时间自动释放。运行状态、进程或发送结果不明时停止并核实，不能直接重跑。正常及可捕获的异常应写 END；强制终止可能没有 END，恢复前核对外部结果与账本。
 
-- 更早未配对 START 距今 <30 分钟 → 本轮 `END skipped=lost_race`
-- ≥30 分钟且日志无收尾 → `RELEASE` 旧轮，本轮正常执行
-- 前轮 END ≥ 本轮计划时间 → `SKIP + END skipped`
-- 异常 → `END interrupted=<原因>`
-- **绝不只写 START 不写 END**
-
-
-发送前记录完整消息在当前会话中出现的次数，发送后回读同一会话，只有次数增加才记为已验证；回读失败记为 sent_unverified，不要自动重发。
+发送前记录完整消息在当前会话中出现的次数，发送后回读同一会话，只有次数增加且输入框清空才记为已验证；回读失败记为 sent_unverified，停止并核实，不要自动重发。

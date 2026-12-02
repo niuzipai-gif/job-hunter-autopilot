@@ -40,7 +40,7 @@ description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，
 - 每投一家随机等 **5-20 秒**；
 - 动作顺序交替（先投后清 / 只投 / 先清后投 / 全量扫后投）。
 
-排班时间避开整点/半点，间隔在 42-74 分钟不规则波动。详见 `references/anti-detection.md`。
+排班以用户指定的时间、目标和实际执行时长为准；随机延迟不保证避免风控，出现验证码、限流或异常立即停止。详见 `references/anti-detection.md`。
 
 ### 3. 绝不冒充用户表态
 面试时间、能否接受大小周/通勤、是否愿意去、offer 接不接——**只登记，不代答**。助手只回答对方提出的事实性问题（学历、到岗时间、薪资期望、通勤事实）。
@@ -51,7 +51,7 @@ description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，
 | 文件 | 作用 |
 |---|---|
 | `BOSS_AUTOPILOT_YYYYMMDD.md` | 当日作业说明：自检项、筛选门槛、话术铁律、事实边界、面试置顶池 |
-| `BOSS_ROUND_LOCK_YYYYMMDD.md` | append-only 运行锁：START/END 配对、30 分钟僵尸判定 |
+| `BOSS_ROUND_LOCK_YYYYMMDD.md` | 轮次执行记录：START/END 配对；不是原子锁，必须另有可靠互斥 |
 | `YYYY-MM-DD.md` | 当日日志：每轮实际投递、回复、附件、耗时、随机延迟值 |
 | `FOLLOWUP_YYYYMMDD.md` | 跟进清单：待回复 / 等电话 / 待确认 |
 
@@ -71,7 +71,7 @@ description: 用 ego-browser 驱动 BOSS 直聘的整套求职自动化流程，
 4. `round-04-apply.mjs` — 立即沟通 + VERIFY + 定制首句 + 间隔；
 5. `round-05-scan.mjs` — 全量扫会话，处理附件卡/未回提问/面试邀请。
 
-`scripts/round-template/` 仅包含 01 和 04 两个示例骨架，并非完整流水线；运行前必须在两个模板中配置 `OUT`、`PROFILE_ID`、`SPACE_NAME`；02/03/05 以及 `candidates-to-apply.json` 需由执行者按任务编写并核验。第 04 阶段优先读取 `meta.json`，该文件不存在时读取第 01 阶段生成的 `kw-order.json`。未经实际验证不要声称可一键运行。
+`scripts/round-template/` 仅包含 01 和 04 两个示例骨架，并非完整流水线；运行前必须在两个模板中配置 `OUT`、`PROFILE_ID`、`SPACE_NAME`，并在第 01 阶段明确填写 `TARGET_COUNT` 和经用户确认的 `KW_POOL`；02/03/05 以及 `candidates-to-apply.json` 需由执行者按任务编写并核验。第 04 阶段优先读取 `meta.json`，该文件不存在时读取第 01 阶段生成的 `kw-order.json`。第 04 阶段在点击可能直接发送招呼的「立即沟通」前，会先在当前工作目录追加尝试记录，已记录的岗位不会盲目重试；它不能替代跨轮共享账本和原子互斥。异常或回执不明时停止，先核实实际会话。未经实际验证不要声称可一键运行。
 
 ### Step 4 — 收尾
 - 追加 `END <轮次> <ISO>` 到锁文件，异常写 `END interrupted=<原因>`；
@@ -104,7 +104,7 @@ if (!page) { const tabs = await task.tabs(); const a = tabs.find((t) => t.active
 - `a.btn.btn-startchat` 先 `scrollIntoView({block:'center'})` → 等 ≥600ms → 再取坐标点击。
 
 ### 附件简历代发（助手职责）
-对方发「我想要一份您的附件简历，您是否同意」→ **助手直接发**。
+仅在用户已明确授权代发、简历版本已确认时：对方发「我想要一份您的附件简历，您是否同意」→ 核验后发送；否则记录并等待用户处理。
 坐标点开会话 → 工具栏「发简历」→ `li.list-item` 点**行中心** → 点 `button.btn-confirm`（不要点 `btn-send disabled`）→ 复核会话出现「已发送给Boss」。**不需要先点卡片的「同意」**。
 按岗位选版本：AI/智能体岗发 AI 版，跨境/产品开发岗发跨境版。
 
